@@ -1,58 +1,63 @@
-public final class HeapMaximo {
-    static final class No {
-        final Main.Entidade entidade;
-        // Permite buscar o proximo registro da fita de onde este veio.
-        final int origem;
+// Heap maximo feito a mao em um vetor. A raiz e sempre a entidade que vem primeiro na saida.
+// Cada no guarda tambem de qual fita a entidade veio, para saber de onde ler a proxima.
+public class HeapMaximo {
 
-        No(Main.Entidade entidade, int origem) {
+    static class No {
+        Entidade entidade;
+        int fita; // fita de origem
+
+        No(Entidade entidade, int fita) {
             this.entidade = entidade;
-            this.origem = origem;
+            this.fita = fita;
         }
     }
 
-    private final No[] dados;
-    private int tamanho;
+    private No[] v;
+    private int tamanho = 0;
 
     HeapMaximo(int capacidade) {
-        dados = new No[capacidade];
+        v = new No[capacidade];
     }
 
     boolean vazio() {
         return tamanho == 0;
     }
 
+    // Coloca o no no fim e sobe enquanto ele tiver prioridade sobre o pai.
     void inserir(No no) {
-        // Sobe o novo registro enquanto ele tiver prioridade sobre o pai.
-        if (tamanho == dados.length) throw new IllegalStateException("Heap cheio.");
         int i = tamanho++;
-        while (i > 0) {
-            int pai = (i - 1) / 2;
-            if (!Main.Entidade.precede(no.entidade, dados[pai].entidade)) break;
-            dados[i] = dados[pai];
-            i = pai;
+        while (i > 0 && precede(no, v[(i - 1) / 2])) {
+            v[i] = v[(i - 1) / 2];
+            Contadores.movimentacoesHeap++;
+            i = (i - 1) / 2;
         }
-        dados[i] = no;
+        v[i] = no;
+        Contadores.movimentacoesHeap++;
     }
 
+    // Tira a raiz; o ultimo no vai para o topo e desce ate o lugar certo.
     No extrair() {
-        // Retira a raiz e desce o ultimo registro para restaurar o heap.
-        if (vazio()) throw new IllegalStateException("Heap vazio.");
-        No resultado = dados[0];
-        No ultimo = dados[--tamanho];
-        dados[tamanho] = null;
-        if (tamanho == 0) return resultado;
+        No raiz = v[0];
+        No ultimo = v[--tamanho];
+        v[tamanho] = null;
         int i = 0;
-        while (i < tamanho / 2) {
+        while (2 * i + 1 < tamanho) {
             int filho = 2 * i + 1;
-            if (filho + 1 < tamanho
-                    && Main.Entidade.precede(dados[filho + 1].entidade, dados[filho].entidade)) {
-                filho++;
-            }
-            if (!Main.Entidade.precede(dados[filho].entidade, ultimo.entidade)) break;
-            dados[i] = dados[filho];
+            if (filho + 1 < tamanho && precede(v[filho + 1], v[filho])) filho++; // escolhe o maior filho
+            if (!precede(v[filho], ultimo)) break;
+            v[i] = v[filho];
+            Contadores.movimentacoesHeap++;
             i = filho;
         }
-        dados[i] = ultimo;
-        return resultado;
+        if (tamanho > 0) {
+            v[i] = ultimo;
+            Contadores.movimentacoesHeap++;
+        }
+        return raiz;
+    }
+
+    private boolean precede(No a, No b) {
+        Contadores.comparacoesHeap++;
+        return Entidade.precede(a.entidade, b.entidade);
     }
 }

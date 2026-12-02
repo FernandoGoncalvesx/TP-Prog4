@@ -1,186 +1,24 @@
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
-import java.nio.file.Paths;
-
-public final class Main {
-    static final class Entidade {
-        final String url;
-        final long visitas;
-
-        Entidade(String url, long visitas) {
-            this.url = url;
-            this.visitas = visitas;
-        }
-
-        // Mesmo criterio no Quicksort e no heap: visitas decrescentes, URL crescente.
-        static boolean precede(Entidade a, Entidade b) {
-            return a.visitas > b.visitas
-                    || (a.visitas == b.visitas && a.url.compareTo(b.url) < 0);
-        }
-    }
-
-    private static Entidade ler(BufferedReader arquivo) throws IOException {
-        String linha = arquivo.readLine();
-        if (linha == null) return null;
-        String[] campos = linha.split("\\p{javaWhitespace}+", 2);
-        if (campos.length != 2 || campos[0].isEmpty()) {
-            throw new IOException("Linha invalida: esperado URL e numero de visitas.");
-        }
-        String numero = campos[1].trim();
-        if (!numero.matches("[0-9]+")) {
-            throw new IOException("Numero de visitas invalido: " + numero);
-        }
-        try {
-            return new Entidade(campos[0], Long.parseLong(numero));
-        } catch (NumberFormatException erro) {
-            throw new IOException("Numero de visitas excede o limite de long.", erro);
-        }
-    }
-
-    private static void escrever(BufferedWriter arquivo, Entidade entidade) throws IOException {
-        arquivo.write(entidade.url);
-        arquivo.write(' ');
-        arquivo.write(Long.toString(entidade.visitas));
-        arquivo.write('\n');
-    }
-
-    private static Path fita(Path diretorio, int numero) {
-        return diretorio.resolve("fita-" + numero + ".txt");
-    }
-
-    private static int gerarFitas(Path entrada, Path diretorio, int limite) throws IOException {
-        // Cada bloco e ordenado em memoria e gravado em uma fita temporaria.
-        Entidade[] bloco = new Entidade[limite];
-        int quantidade = 0;
-        try (BufferedReader arquivo = Files.newBufferedReader(entrada, StandardCharsets.UTF_8)) {
-            while (true) {
-                int usados = 0;
-                // Le os registros do arquivo de entrada
-                while (usados < limite) {
-                    Entidade entidade = ler(arquivo);
-                    if (entidade == null) break;
-                    bloco[usados++] = entidade;
-                }
-                if (usados == 0) break;
-                // Envia o bloco ao Quicksort, que ordena o proprio vetor
-                QuickSort.ordenar(bloco, 0, usados);
-                // Grava o bloco ordenado em uma fita temporaria
-                try (BufferedWriter saida = Files.newBufferedWriter(
-                        fita(diretorio, quantidade), StandardCharsets.UTF_8)) {
-                    for (int i = 0; i < usados; i++) {
-                        escrever(saida, bloco[i]);
-                        bloco[i] = null;
-                    }
-                }
-                quantidade = Math.incrementExact(quantidade);
-            }
-        }
-        return quantidade;
-    }
-
-    private static final class LeitorFitas implements AutoCloseable {
-        private final BufferedReader[] arquivos;
-
-        LeitorFitas(int quantidade) {
-            arquivos = new BufferedReader[quantidade];
-        }
-
-        void abrir(Path diretorio) throws IOException {
-            for (int i = 0; i < arquivos.length; i++) {
-                arquivos[i] = Files.newBufferedReader(fita(diretorio, i), StandardCharsets.UTF_8);
-            }
-        }
-
-        Entidade proxima(int origem) throws IOException {
-            return ler(arquivos[origem]);
-        }
-
-        @Override
-        public void close() throws IOException {
-            IOException falha = null;
-            for (BufferedReader arquivo : arquivos) {
-                if (arquivo == null) continue;
-                try {
-                    arquivo.close();
-                } catch (IOException erro) {
-                    if (falha == null) falha = erro;
-                    else falha.addSuppressed(erro);
-                }
-            }
-            if (falha != null) throw falha;
-        }
-    }
-
-    private static void intercalar(Path diretorio, int quantidade, Path resultado) throws IOException {
-        // Mantem no heap apenas um candidato por fita.
-        HeapMaximo heap = new HeapMaximo(quantidade);
-        try (LeitorFitas fitas = new LeitorFitas(quantidade);
-                BufferedWriter saida = Files.newBufferedWriter(resultado, StandardCharsets.UTF_8)) {
-            fitas.abrir(diretorio);
-            // Insere no heap o proximo registro de cada fita
-            for (int i = 0; i < quantidade; i++) {
-                Entidade entidade = fitas.proxima(i);
-                if (entidade != null) heap.inserir(new HeapMaximo.No(entidade, i));
-            }
-            while (!heap.vazio()) {
-                // Retira do heap o registro com maior prioridade
-                HeapMaximo.No no = heap.extrair();
-                // Escreve o registro ordenado no arquivo de resultado
-                escrever(saida, no.entidade);
-                // Repoe somente o candidato da fita que forneceu o registro.
-                Entidade seguinte = fitas.proxima(no.origem);
-                if (seguinte != null) heap.inserir(new HeapMaximo.No(seguinte, no.origem));
-            }
-        }
-    }
-
-    private static final class Temporarios implements AutoCloseable {
-        final Path diretorio;
-
-        Temporarios(Path pasta) throws IOException {
-            diretorio = Files.createTempDirectory(pasta, ".ordenacao-");
-        }
-
-        @Override
-        public void close() throws IOException {
-            try (DirectoryStream<Path> arquivos = Files.newDirectoryStream(diretorio)) {
-                for (Path arquivo : arquivos) Files.deleteIfExists(arquivo);
-            }
-            Files.deleteIfExists(diretorio);
-        }
-    }
-
-    public static void ordenar(Path entrada, Path saida, int limite) throws IOException {
-        if (limite <= 0) throw new IllegalArgumentException("NUM_ENTIDADES deve ser positivo.");
-        Path destino = saida.toAbsolutePath().normalize();
-        try (Temporarios temporarios = new Temporarios(destino.getParent())) {
-            int quantidade = gerarFitas(entrada, temporarios.diretorio, limite);
-            Path resultado = temporarios.diretorio.resolve("resultado.txt");
-            intercalar(temporarios.diretorio, quantidade, resultado);
-            // Publicar somente depois de concluir; permite entrada igual a saida.
-            // Salva o resultado no caminho de saida informado
-            Files.move(resultado, destino, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    // Recebe os caminhos de entrada e saida e o limite de registros
+// Uso: java Main <entrada> <saida> <NUM_ENTIDADES> [NUM_FITAS] [--stats]
+public class Main {
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: java Main entrada.txt saida.txt NUM_ENTIDADES");
+        boolean stats = args.length > 0 && args[args.length - 1].equals("--stats");
+        int quantidade = stats ? args.length - 1 : args.length;
+        if (quantidade != 3 && quantidade != 4) {
+            System.err.println("Uso: java Main <entrada> <saida> <NUM_ENTIDADES> [NUM_FITAS] [--stats]");
             System.exit(1);
         }
         try {
-            int limite = Integer.parseInt(args[2]);
-            ordenar(Paths.get(args[0]), Paths.get(args[1]), limite);
-        } catch (IOException | IllegalArgumentException | ArithmeticException erro) {
-            System.err.println("Erro: " + erro.getMessage());
+            int m = Integer.parseInt(args[2]);
+            int f = quantidade == 4 ? Integer.parseInt(args[3]) : 0; // 0 = padrao (n/m)
+            OrdenadorExterno.ordenar(args[0], args[1], m, f);
+            if (stats) Contadores.imprimir();
+        } catch (NumberFormatException e) {
+            System.err.println("Erro: numero invalido (" + e.getMessage() + ")");
+            System.exit(1);
+        } catch (IOException | IllegalArgumentException e) {
+            System.err.println("Erro: " + e.getMessage());
             System.exit(1);
         }
     }
