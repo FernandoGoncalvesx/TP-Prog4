@@ -3,8 +3,10 @@
 // Pivo: mediana de tres (inicio, meio e fim). Com pivo fixo no primeiro ou ultimo elemento,
 // um bloco ja ordenado ou invertido cairia no pior caso O(n^2); a mediana de tres evita isso.
 //
-// Particao em tres partes (menores | iguais ao pivo | maiores): os iguais ao pivo ja ficam
-// no lugar certo e nao sao reprocessados, o que ajuda quando ha muitos valores repetidos.
+// Particao de Hoare: um indice anda da esquerda para a direita e outro da direita para a
+// esquerda; quando os dois param em elementos do lado errado, eles sao trocados.
+// Elementos iguais ao pivo param os dois indices, o que divide o bloco ao meio mesmo
+// quando ha muitos valores repetidos.
 public class QuickSort {
 
     static void ordenar(Entidade[] v, int inicio, int fim) { // fim nao incluido
@@ -16,27 +18,26 @@ public class QuickSort {
             if (precede(v[fim - 1], v[meio])) trocar(v, fim - 1, meio);
             Entidade pivo = v[meio];
 
-            // Particao: [inicio, menores) vem antes do pivo, [menores, atual) e igual,
-            // [maiores, fim) vem depois do pivo.
-            int menores = inicio, atual = inicio, maiores = fim;
-            while (atual < maiores) {
-                if (precede(v[atual], pivo)) {
-                    trocar(v, menores++, atual++);
-                } else if (precede(pivo, v[atual])) {
-                    trocar(v, atual, --maiores);
-                } else {
-                    atual++;
+            // Particao: no final, [inicio, j] vem antes do pivo e [i, fim) vem depois.
+            int i = inicio, j = fim - 1;
+            while (i <= j) {
+                while (precede(v[i], pivo)) i++;
+                while (precede(pivo, v[j])) j--;
+                if (i <= j) {
+                    trocar(v, i, j);
+                    i++;
+                    j--;
                 }
             }
 
             // Chama a recursao so na parte menor e continua o laco na maior.
             // Assim a pilha de chamadas nunca passa de O(log n), sem risco de StackOverflowError.
-            if (menores - inicio < fim - maiores) {
-                ordenar(v, inicio, menores);
-                inicio = maiores;
+            if (j - inicio < fim - i) {
+                ordenar(v, inicio, j + 1);
+                inicio = i;
             } else {
-                ordenar(v, maiores, fim);
-                fim = menores;
+                ordenar(v, i, fim);
+                fim = j + 1;
             }
         }
     }
@@ -47,6 +48,7 @@ public class QuickSort {
     }
 
     private static void trocar(Entidade[] v, int a, int b) {
+        if (a == b) return;
         Entidade aux = v[a];
         v[a] = v[b];
         v[b] = aux;

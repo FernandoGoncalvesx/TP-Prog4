@@ -23,7 +23,7 @@ public class Entidade {
     static Entidade ler(BufferedReader arquivo) throws IOException {
         String linha;
         while ((linha = arquivo.readLine()) != null) {
-            linha = linha.trim(); // tira espacos das pontas
+            linha = linha.replace("\uFEFF", "").replace("\u00EF\u00BB\u00BF", "").trim(); // tira BOM e espacos
             if (linha.isEmpty()) continue;
             String[] partes = linha.split("\\s+"); // "URL visitas"
             return new Entidade(partes[0], Long.parseLong(partes[partes.length - 1]));
