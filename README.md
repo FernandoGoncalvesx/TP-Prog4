@@ -31,8 +31,8 @@ java -cp bin Main entrada.txt saida.txt 6 2 --stats
 | Classe             | O que faz                                                         |
 |--------------------|-------------------------------------------------------------------|
 | `Main`             | lê os parâmetros e chama o ordenador                              |
-| `OrdenadorExterno` | fase 1: lê blocos de m entidades, ordena e grava nas fitas        |
-| `Intercalador`     | fase 2: intercala as fitas com o heap (uma ou mais passadas)      |
+| `OrdenadorExterno` | fase 1 (gera as fitas) e controle das passadas da fase 2          |
+| `Intercalador`     | intercala um grupo de fitas usando o heap                         |
 | `QuickSort`        | Quicksort feito à mão (pivô pela mediana de três)                 |
 | `HeapMaximo`       | heap máximo feito à mão, um candidato por fita                    |
 | `Entidade`         | URL + visitas, critério de ordenação, leitura e escrita de linhas |
